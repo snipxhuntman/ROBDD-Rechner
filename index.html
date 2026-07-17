@@ -108,6 +108,8 @@
     <h1>ROBDD Visualizer</h1>
     <div class="sub">Binary Decision Diagrams — build the tree, then reduce it step by step</div>
   </div>
+  <div style="display:flex;align-items:center;gap:12px">
+  <a href="kv.html" style="font-size:12.5px;color:var(--accent);text-decoration:none">KV-Diagramm Solver →</a>
   <select id="examples">
     <option value="">Load example…</option>
     <option value="slide">Lecture example (3 vars)</option>
@@ -116,6 +118,7 @@
     <option value="mux">Multiplexer (3 vars)</option>
     <option value="parity4">Parity (4 vars)</option>
   </select>
+  </div>
 </header>
 
 <div class="wrap">
@@ -451,64 +454,126 @@ function treeLayout(fr){
     nd.x=(fr.byId.get(nd.low).x+fr.byId.get(nd.high).x)/2;
   })(fr.root,0);
 }
-/* reduced frames: layered barycenter + final child-centering passes */
+/* reduced frames: Sugiyama layered layout.
+   Long edges are split into virtual nodes at every intermediate level so
+   they claim corridor space; node ORDER within each level is optimised by
+   median sweeps + transpose (crossing minimisation, as in Graphviz dot);
+   coordinates are then assigned preserving that order. */
 function dagLayout(fr){
-  const levelH=108, top=40;
-  const lvOf=nd=> nd.kind==="leaf"? fr.n : nd.varIndex;
-  const gapFor=L=> L===fr.n? 66:56;
-  const levels=[];
-  for(const nd of fr.nodes){ const s=sizeFor(nd); nd.w=s.w; nd.h=s.h;
-    (levels[lvOf(nd)]||(levels[lvOf(nd)]=[])).push(nd); }
-  const seen=new Set(), fv=new Map(); let vc=0;
-  (function dfs(id){ if(seen.has(id))return; seen.add(id); fv.set(id,vc++);
-    const nd=fr.byId.get(id); if(nd.kind==="node"){dfs(nd.low);dfs(nd.high);} })(fr.root);
-  for(const lv of levels){ if(lv) lv.sort((a,b)=>(fv.get(a.id)??0)-(fv.get(b.id)??0)); }
-  const childrenOf=nd=> nd.kind==="node"? [fr.byId.get(nd.low),fr.byId.get(nd.high)]:[];
-  const parents=new Map(fr.nodes.map(n=>[n.id,[]]));
-  for(const nd of fr.nodes) for(const c of childrenOf(nd)) parents.get(c.id).push(nd);
+  const N=fr.n, levelH=108, top=40;
+  const lvOf=nd=> nd.kind==="leaf"? N : nd.varIndex;
+  for(const nd of fr.nodes){ const s=sizeFor(nd); nd.w=s.w; nd.h=s.h; nd.y=top+lvOf(nd)*levelH; }
 
-  const idxs=[...levels.keys()].filter(i=>levels[i]);
-  for(const L of idxs){ const lv=levels[L], gap=gapFor(L); let x=0;
-    for(let i=0;i<lv.length;i++){ if(i) x+=lv[i-1].w/2+lv[i].w/2+gap; lv[i].x=x; }
-    const mid=(lv[0].x+lv[lv.length-1].x)/2; for(const nd of lv) nd.x-=mid; }
-
-  function relax(lv,desired,gap){
-    const order=[...lv].sort((a,b)=>desired.get(a.id)-desired.get(b.id));
-    for(const nd of order) nd.x=desired.get(nd.id);
-    for(let i=1;i<order.length;i++){ const need=order[i-1].x+order[i-1].w/2+order[i].w/2+gap;
-      if(order[i].x<need) order[i].x=need; }
-    for(let i=order.length-2;i>=0;i--){ const need=order[i+1].x-order[i+1].w/2-order[i].w/2-gap;
-      if(order[i].x>need) order[i].x=need; }
-    /* cancel the net translation overlap-resolution introduced, else levels drift apart */
-    let mD=0,mA=0;
-    for(const nd of order){ mD+=desired.get(nd.id); mA+=nd.x; }
-    const shift=(mD-mA)/order.length;
-    for(const nd of order) nd.x+=shift;
+  /* --- build layers with virtual nodes for multi-level edges --- */
+  const L=Array.from({length:N+1},()=>[]);
+  const itemOf=new Map();
+  for(const nd of fr.nodes){
+    const it={real:true,id:nd.id,w:nd.w,level:lvOf(nd),up:[],down:[],x:0};
+    itemOf.set(nd.id,it); L[it.level].push(it);
   }
-  /* phase 1: alternating parent/child barycenter sweeps */
-  for(let it=0;it<50;it++){
-    const down=it%2===0;
-    for(const L of (down?idxs:[...idxs].reverse())){ const lv=levels[L];
-      const desired=new Map();
-      for(const nd of lv){ const nb=down? parents.get(nd.id): childrenOf(nd);
-        desired.set(nd.id, nb.length? nb.reduce((s,p)=>s+p.x,0)/nb.length : nd.x); }
-      relax(lv,desired,gapFor(L));
+  fr.routes=new Map();
+  const link=(a,b)=>{a.down.push(b);b.up.push(a);};
+  for(const nd of fr.nodes){
+    if(nd.kind!=="node")continue;
+    for(const [cid,bit] of [[nd.low,0],[nd.high,1]]){
+      let prev=itemOf.get(nd.id);
+      const chain=[];
+      for(let l=lvOf(nd)+1;l<lvOf(fr.byId.get(cid));l++){
+        const v={real:false,w:12,level:l,up:[],down:[],x:0,y:top+l*levelH};
+        L[l].push(v); chain.push(v); link(prev,v); prev=v;
+      }
+      link(prev,itemOf.get(cid));
+      if(chain.length) fr.routes.set(nd.id+":"+bit,chain);
     }
   }
-  /* phase 2: combined neighbourhood averaging */
-  for(let it=0;it<12;it++) for(const L of idxs){ const lv=levels[L];
-    const desired=new Map();
-    for(const nd of lv){ const nb=[...parents.get(nd.id),...childrenOf(nd)];
-      desired.set(nd.id, nb.length? nb.reduce((s,p)=>s+p.x,0)/nb.length : nd.x); }
-    relax(lv,desired,gapFor(L)); }
-  /* phase 3: bottom-up child-centering — parents sit centred over children */
-  for(let it=0;it<8;it++) for(const L of [...idxs].reverse()){ const lv=levels[L];
-    const desired=new Map();
-    for(const nd of lv){ const ch=childrenOf(nd);
-      desired.set(nd.id, ch.length? ch.reduce((s,c)=>s+c.x,0)/ch.length : nd.x); }
-    relax(lv,desired,gapFor(L)); }
+  const reindex=l=>L[l].forEach((it,i)=>it.pos=i);
 
-  for(const nd of fr.nodes) nd.y=top+lvOf(nd)*levelH;
+  /* --- initial order: DFS first-visit --- */
+  const seen=new Set(); let dfsN=0;
+  (function dfs(id){ if(seen.has(id))return; seen.add(id);
+    itemOf.get(id).dfs=dfsN++;
+    const nd=fr.byId.get(id); if(nd.kind==="node"){dfs(nd.low);dfs(nd.high);} })(fr.root);
+  for(let l=0;l<=N;l++){ L[l].sort((a,b)=>(a.dfs??1e9)-(b.dfs??1e9)); reindex(l); }
+
+  /* --- crossing minimisation: median sweeps + transpose --- */
+  const median=arr=>{ if(!arr.length)return null;
+    const s=arr.map(x=>x.pos).sort((a,b)=>a-b), m=s.length>>1;
+    return s.length%2? s[m] : (s[m-1]+s[m])/2; };
+  function sweep(down){
+    for(let l=down?1:N-1; l>=0&&l<=N; l+=down?1:-1){
+      const key=new Map();
+      for(const it of L[l]){ const m=median(down?it.up:it.down); key.set(it,m===null?it.pos:m); }
+      L[l].sort((a,b)=>key.get(a)-key.get(b)||a.pos-b.pos);
+      reindex(l);
+    }
+  }
+  function pairCross(l){
+    if(l<0||l>=N)return 0;
+    const es=[];
+    for(const a of L[l]) for(const b of a.down) es.push([a.pos,b.pos]);
+    let c=0;
+    for(let p=0;p<es.length;p++)for(let q=p+1;q<es.length;q++)
+      if((es[p][0]-es[q][0])*(es[p][1]-es[q][1])<0)c++;
+    return c;
+  }
+  const totalCross=()=>{let t=0;for(let l=0;l<N;l++)t+=pairCross(l);return t;};
+  function transpose(){
+    let improved=true, guard=0;
+    while(improved&&guard++<40){ improved=false;
+      for(let l=0;l<=N;l++)
+        for(let i=0;i+1<L[l].length;i++){
+          const before=pairCross(l-1)+pairCross(l);
+          [L[l][i],L[l][i+1]]=[L[l][i+1],L[l][i]]; reindex(l);
+          if(pairCross(l-1)+pairCross(l)<before) improved=true;
+          else{ [L[l][i],L[l][i+1]]=[L[l][i+1],L[l][i]]; reindex(l); }
+        }
+    }
+  }
+  let best=null, bestC=Infinity;
+  for(let it=0;it<12;it++){
+    sweep(it%2===0); transpose();
+    const c=totalCross();
+    if(c<bestC){ bestC=c; best=L.map(lv=>[...lv]); if(c===0)break; }
+  }
+  if(best) for(let l=0;l<=N;l++){ L[l]=best[l]; reindex(l); }
+
+  /* --- coordinates: order-preserving iterative averaging --- */
+  const gap=(a,b)=>(a.w+b.w)/2+((a.real&&b.real)?(a.level===N?64:56):26);
+  function relaxOrd(lv,desired){
+    if(!lv.length)return;
+    for(const it of lv) it.x=desired.get(it);
+    for(let i=1;i<lv.length;i++){ const need=lv[i-1].x+gap(lv[i-1],lv[i]);
+      if(lv[i].x<need)lv[i].x=need; }
+    for(let i=lv.length-2;i>=0;i--){ const need=lv[i+1].x-gap(lv[i],lv[i+1]);
+      if(lv[i].x>need)lv[i].x=need; }
+    let mD=0,mA=0; for(const it of lv){mD+=desired.get(it);mA+=it.x;}
+    const shift=(mD-mA)/lv.length;
+    for(const it of lv) it.x+=shift;
+  }
+  for(let l=0;l<=N;l++){ const lv=L[l]; let x=0;
+    for(let i=0;i<lv.length;i++){ if(i)x+=gap(lv[i-1],lv[i]); lv[i].x=x; }
+    if(lv.length){ const mid=(lv[0].x+lv[lv.length-1].x)/2; for(const it of lv) it.x-=mid; } }
+  const avg=arr=>arr.reduce((s,p)=>s+p.x,0)/arr.length;
+  for(let it=0;it<60;it++){
+    const down=it%2===0;
+    for(let l=down?0:N; l>=0&&l<=N; l+=down?1:-1){
+      const des=new Map();
+      for(const x of L[l]){ const nb=down?x.up:x.down; des.set(x,nb.length?avg(nb):x.x); }
+      relaxOrd(L[l],des);
+    }
+  }
+  for(let it=0;it<10;it++) for(let l=0;l<=N;l++){
+    const des=new Map();
+    for(const x of L[l]){ const nb=[...x.up,...x.down]; des.set(x,nb.length?avg(nb):x.x); }
+    relaxOrd(L[l],des);
+  }
+  /* parents centred over children for the slide look */
+  for(let it=0;it<8;it++) for(let l=N;l>=0;l--){
+    const des=new Map();
+    for(const x of L[l]) des.set(x,x.down.length?avg(x.down):x.x);
+    relaxOrd(L[l],des);
+  }
+  for(const [id,it] of itemOf) fr.byId.get(id).x=it.x;
 }
 function layoutFrame(fr){ (fr.mode==="tree"?treeLayout:dagLayout)(fr); }
 
@@ -535,30 +600,41 @@ function computeEdges(fr){
   const edges=[];
   for(const nd of fr.nodes){
     if(nd.kind!=="node")continue;
-    edges.push({src:nd,dst:fr.byId.get(nd.low),bit:0});
-    edges.push({src:nd,dst:fr.byId.get(nd.high),bit:1});
+    for(const [cid,bit] of [[nd.low,0],[nd.high,1]]){
+      const e={src:nd,dst:fr.byId.get(cid),bit};
+      e.route=fr.routes? fr.routes.get(nd.id+":"+bit) : undefined;
+      edges.push(e);
+    }
   }
   /* source slots: 0-edge exits left of centre, 1-edge right of centre */
   for(const e of edges){
     const off=Math.min(e.src.w*0.22,26);
     e.sx=e.src.x+(e.bit?off:-off);
     e.sy=e.src.y+e.src.h/2;
+    /* sort key at the destination: where the edge arrives from */
+    e.aimX=e.route? e.route[e.route.length-1].x : e.sx;
   }
-  /* target slots: incoming edges sorted by origin, spread across the top */
+  /* target slots: incoming edges sorted by arrival side, spread across the top */
   const byDst=new Map();
   for(const e of edges){ if(!byDst.has(e.dst.id))byDst.set(e.dst.id,[]); byDst.get(e.dst.id).push(e); }
   for(const list of byDst.values()){
-    list.sort((a,b)=>a.sx-b.sx||a.bit-b.bit);
+    list.sort((a,b)=>a.aimX-b.aimX||a.bit-b.bit);
     const d=list[0].dst, span=Math.max(0,d.w-16);
     list.forEach((e,i)=>{
       const t=list.length===1?0.5:i/(list.length-1);
       e.ex=d.x-span/2+span*t; e.ey=d.y-d.h/2;
     });
   }
+  /* routed edges: spline through their virtual-node waypoints */
+  for(const e of edges){
+    if(!e.route)continue;
+    e.pts=[{x:e.sx,y:e.sy},...e.route.map(v=>({x:v.x,y:v.y})),{x:e.ex,y:e.ey}];
+  }
   /* default controls: straight line, except wide-travelling edges which
      get a curve that enters the target vertically (avoids grazing
      neighbours of the target) */
   for(const e of edges){
+    if(e.route)continue;
     const dx=e.ex-e.sx, dy=e.ey-e.sy;
     if(Math.abs(dx)>90){
       const d=Math.min(46,Math.abs(dy)*0.5);
@@ -573,7 +649,7 @@ function computeEdges(fr){
   }
   /* duplicate 0/1 edges to the same child: symmetric lens bows */
   const byPair=new Map();
-  for(const e of edges){ const k=e.src.id+">"+e.dst.id;
+  for(const e of edges){ if(e.route)continue; const k=e.src.id+">"+e.dst.id;
     if(!byPair.has(k))byPair.set(k,[]); byPair.get(k).push(e); }
   for(const pair of byPair.values()){
     if(pair.length<2)continue;
@@ -585,8 +661,10 @@ function computeEdges(fr){
       e.bowed=true;
     }
   }
-  /* bow around any box the edge would cross */
+  /* bow around any box the edge would cross (adjacent-level edges only;
+     routed edges already thread through reserved corridors) */
   for(const e of edges){
+    if(e.route)continue;
     if(!edgeHitsBox(e,fr))continue;
     const base=Math.sign(e.ex-e.sx)||1;
     let done=false;
@@ -640,13 +718,27 @@ function mintermLabelSVG(assign,n){
   }
   return out;
 }
+/* Catmull-Rom spline through waypoints -> smooth cubic path */
+function splinePath(P){
+  let d=`M ${P[0].x.toFixed(1)} ${P[0].y.toFixed(1)}`;
+  for(let i=0;i<P.length-1;i++){
+    const p0=P[i-1]||P[i], p1=P[i], p2=P[i+1], p3=P[i+2]||p2;
+    const c1x=p1.x+(p2.x-p0.x)/6, c1y=p1.y+(p2.y-p0.y)/6;
+    const c2x=p2.x-(p3.x-p1.x)/6, c2y=p2.y-(p3.y-p1.y)/6;
+    d+=` C ${c1x.toFixed(1)} ${c1y.toFixed(1)} ${c2x.toFixed(1)} ${c2y.toFixed(1)} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+  }
+  return d;
+}
 function renderFrame(fr){
   const edges=computeEdges(fr);
   const pad=40;
   let minX=1e9,minY=1e9,maxX=-1e9,maxY=-1e9;
   const acc=(x,y)=>{minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);};
   for(const nd of fr.nodes){ acc(nd.x-nd.w/2,nd.y-nd.h/2); acc(nd.x+nd.w/2,nd.y+nd.h/2); }
-  for(const e of edges) for(let i=0;i<=6;i++){ const p=qbez(e,i/6); acc(p.x,p.y); }
+  for(const e of edges){
+    if(e.pts){ for(const p of e.pts) acc(p.x,p.y); }
+    else for(let i=0;i<=6;i++){ const p=qbez(e,i/6); acc(p.x,p.y); }
+  }
   const showM=fr.showMinterms&&fr.n<=3;
   if(showM) maxY+=42;
   const vbX=minX-pad, vbY=minY-pad, vbW=(maxX-minX)+2*pad, vbH=(maxY-minY)+2*pad;
@@ -656,13 +748,20 @@ function renderFrame(fr){
   for(const e of edges){
     const col=e.bit? "var(--red)":"var(--blue)";
     const marker=e.bit? "url(#arR)":"url(#arB)";
-    const d=e.bowed
-      ? `M ${e.sx.toFixed(1)} ${e.sy.toFixed(1)} C ${e.c1x.toFixed(1)} ${e.c1y.toFixed(1)} ${e.c2x.toFixed(1)} ${e.c2y.toFixed(1)} ${e.ex.toFixed(1)} ${e.ey.toFixed(1)}`
-      : `M ${e.sx.toFixed(1)} ${e.sy.toFixed(1)} L ${e.ex.toFixed(1)} ${e.ey.toFixed(1)}`;
+    let d;
+    if(e.pts) d=splinePath(e.pts);
+    else if(e.bowed) d=`M ${e.sx.toFixed(1)} ${e.sy.toFixed(1)} C ${e.c1x.toFixed(1)} ${e.c1y.toFixed(1)} ${e.c2x.toFixed(1)} ${e.c2y.toFixed(1)} ${e.ex.toFixed(1)} ${e.ey.toFixed(1)}`;
+    else d=`M ${e.sx.toFixed(1)} ${e.sy.toFixed(1)} L ${e.ex.toFixed(1)} ${e.ey.toFixed(1)}`;
     edgeSVG+=`<path d="${d}" fill="none" stroke="${col}" stroke-width="2.2" marker-end="${marker}"/>`;
     /* label a fixed distance from the source, offset to the edge's side */
-    const len=Math.hypot(e.ex-e.sx,e.ey-e.sy)||1;
-    const p=qbez(e,Math.min(0.32,26/len));
+    let p;
+    if(e.pts){
+      const q=e.pts[1], dx=q.x-e.sx, dy=q.y-e.sy, l=Math.hypot(dx,dy)||1;
+      p={x:e.sx+dx/l*24, y:e.sy+dy/l*24};
+    }else{
+      const len=Math.hypot(e.ex-e.sx,e.ey-e.sy)||1;
+      p=qbez(e,Math.min(0.32,26/len));
+    }
     const lx=p.x+(e.bit?9:-9), ly=p.y+4;
     labelSVG+=`<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" font-size="13.5" text-anchor="middle" font-family="Georgia,serif"
       fill="#1c2333" stroke="#fff" stroke-width="3.5" paint-order="stroke">${e.bit}</text>`;
@@ -884,3 +983,4 @@ tryBuild();
 </script>
 </body>
 </html>
+

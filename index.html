@@ -330,7 +330,7 @@ function makeGraph(tt,n){
   const nodes=new Map();
   function newNode(o){ o.id=ID++; nodes.set(o.id,o); return o.id; }
   function build(depth,assign){
-    if(depth===n) return newNode({kind:"leaf",value:tt[assign]});
+    if(depth===n) return newNode({kind:"leaf",value:tt[assign],assign:assign});
     const low=build(depth+1,assign);
     const high=build(depth+1,assign|(1<<depth));
     return newNode({kind:"node",varIndex:depth,low,high,assign});
@@ -982,5 +982,7 @@ $("exprInput").value=EXAMPLES.slide;
 tryBuild();
 </script>
 </body>
+</html>
+
 </html>
 

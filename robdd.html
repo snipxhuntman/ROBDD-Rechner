@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ROBDD Visualizer</title>
+<style>
+  :root{
+    --accent:#3b6ef6; --ink:#1c2333; --muted:#6b7386; --line:#e3e7ef;
+    --blue:#2b3fd6; --red:#d61f26; --green:#2fa84f; --nodefill:#cfe2f3; --nodestroke:#22293a;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;background:#eef1f6;color:var(--ink);
+       display:flex;flex-direction:column;overflow:hidden}
+  header{background:#fff;border-bottom:1px solid var(--line);padding:10px 20px;
+         display:flex;justify-content:space-between;align-items:center;gap:16px}
+  header h1{font-size:16px;margin:0;font-weight:650}
+  header .sub{font-size:12px;color:var(--muted);margin-top:1px}
+  header select{font:12.5px "Segoe UI";padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+
+  .wrap{flex:1;display:flex;gap:14px;padding:14px;min-height:0}
+  aside{width:328px;flex:none;display:flex;flex-direction:column;gap:12px;overflow:auto}
+  .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px}
+  .card h2{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 10px;font-weight:600}
+
+  .seg{display:flex;background:#eef1f6;border-radius:9px;padding:3px;gap:3px}
+  .seg button{flex:1;border:0;background:transparent;padding:6px 4px;border-radius:7px;
+              font:12.5px "Segoe UI";color:var(--muted);cursor:pointer}
+  .seg button.active{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(16,24,40,.14)}
+  .tabpage{display:none;margin-top:12px}
+  .tabpage.active{display:block}
+
+  .ops{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
+  .ops button{min-width:30px;padding:4px 8px;border:1px solid var(--line);border-radius:7px;
+              background:#fafbfd;font:14px Georgia,serif;cursor:pointer;color:var(--ink)}
+  .ops button:hover{background:#eef2fb;border-color:#c9d4ee}
+
+  textarea,input[type=text],select.field{width:100%;font:13px/1.5 Consolas,monospace;padding:8px 10px;
+        border:1.5px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);outline:none}
+  textarea:focus,input[type=text]:focus{border-color:var(--accent)}
+  textarea{resize:vertical}
+
+  .status{font-size:12.5px;margin-top:8px;min-height:17px;display:flex;align-items:center;gap:6px}
+  .status.ok{color:#177a3d}.status.bad{color:#c0202a}.status.muted{color:var(--muted)}
+  .hint{font-size:11.5px;color:#8a93a6;margin-top:8px;line-height:1.6}
+  .hint code{background:#f1f4f9;padding:0 4px;border-radius:4px;font-size:11px}
+  table.ophelp{border-collapse:collapse;margin:4px 0 6px}
+  table.ophelp td{padding:1px 10px 1px 0;font-size:11.5px}
+  table.ophelp td:nth-child(odd){color:#6b7386}
+
+  .preview{margin-top:10px;padding:9px 12px;background:#f6f8fb;border:1px solid var(--line);
+           border-radius:8px;font:15.5px Georgia,serif;font-style:italic;color:var(--ink);
+           overflow-x:auto;white-space:nowrap}
+  .preview .lbl{color:var(--muted);font-style:normal;font-size:12px;margin-right:7px;font-family:"Segoe UI",sans-serif}
+  .preview sub{font-size:11px;font-style:italic}
+  .preview .ov{display:inline-block;border-top:1.4px solid var(--ink);padding:2px 2px 0;line-height:1.15}
+
+  .row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+  .row label{font-size:12px;color:var(--muted);flex:none}
+  .row button{font:12.5px "Segoe UI";padding:7px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer}
+  .row button:hover{background:#eef2fb}
+
+  .ttgrid{max-height:250px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
+  table.tt{border-collapse:collapse;width:100%;font:12px Consolas,monospace}
+  table.tt th,table.tt td{border-bottom:1px solid #eef1f6;padding:3px 6px;text-align:center}
+  table.tt th{background:#f6f8fb;position:sticky;top:0;font-weight:600;color:var(--muted)}
+  table.tt td.out{cursor:pointer;font-weight:700;user-select:none}
+  table.tt td.one{background:#e2f5e6;color:#177a3d}
+  table.tt td.zero{color:#b9c0cf}
+  table.tt tr:hover td{background:#f6f8fb}
+  table.tt tr:hover td.one{background:#d5efdb}
+
+  .legend{font-size:12px;color:var(--muted);line-height:2}
+  .legend .sw{display:inline-block;width:22px;height:0;border-top:2.5px solid;vertical-align:middle;margin-right:7px}
+
+  .main{flex:1;display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);
+        border-radius:12px;min-width:0;overflow:hidden}
+  .caption{padding:12px 20px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px}
+  .captitle{font-size:17px;font-weight:650}
+  .capdesc{font-size:12.5px;color:var(--muted);margin-top:2px}
+  .stepinfo{font-size:12px;color:var(--muted);flex:none;font-variant-numeric:tabular-nums}
+  .stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:16px;
+         background-image:radial-gradient(#e8ecf3 1px,transparent 1px);background-size:24px 24px}
+  .stage svg{max-width:100%;max-height:100%;width:auto;height:auto;animation:pop .22s ease}
+  @keyframes pop{from{opacity:.25;transform:translateY(3px)}to{opacity:1;transform:none}}
+
+  .controls{padding:10px 16px;border-top:1px solid var(--line);display:flex;align-items:center;gap:8px}
+  .controls .nav{width:34px;height:32px;border:1px solid var(--line);border-radius:8px;background:#fff;
+                 cursor:pointer;font-size:13px;color:var(--ink)}
+  .controls .nav:hover{background:#eef2fb}
+  .controls .nav:disabled{opacity:.35;cursor:default}
+  .playbtn{height:32px;padding:0 14px;border:1px solid var(--accent);border-radius:8px;background:var(--accent);
+           color:#fff;cursor:pointer;font:12.5px "Segoe UI";font-weight:600}
+  .playbtn:hover{background:#2c5be0}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;flex:1;justify-content:center}
+  .chip{padding:4px 11px;border-radius:999px;border:1px solid var(--line);background:#fff;
+        font-size:12px;cursor:pointer;color:var(--muted)}
+  .chip:hover{border-color:#b9c6e8;color:var(--ink)}
+  .chip.active{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+  .chip.r1.active{background:var(--green);border-color:var(--green)}
+  .chip.r2.active{background:#7048e8;border-color:#7048e8}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>ROBDD Visualizer</h1>
+    <div class="sub">Binary Decision Diagrams — build the tree, then reduce it step by step</div>
+  </div>
+  <select id="examples">
+    <option value="">Load example…</option>
+    <option value="slide">Lecture example (3 vars)</option>
+    <option value="maj">Majority of three</option>
+    <option value="xor2">XOR (2 vars)</option>
+    <option value="mux">Multiplexer (3 vars)</option>
+    <option value="parity4">Parity (4 vars)</option>
+  </select>
+</header>
+
+<div class="wrap">
+  <aside>
+    <div class="card">
+      <h2>Function</h2>
+      <div class="seg" id="tabs">
+        <button data-tab="expr" class="active">Expression</button>
+        <button data-tab="tt">Truth table</button>
+        <button data-tab="sop">Products</button>
+      </div>
+
+      <div class="tabpage active" id="tab-expr">
+        <div class="ops" id="ops"></div>
+        <textarea id="exprInput" rows="3" spellcheck="false" placeholder="z. B.  (x1 ∧ ¬x2) ∨ (¬x1 ∧ x2)"></textarea>
+        <div class="hint">
+          <b>Schreibweise</b> — Symbol oder Tastatur-Kürzel, beides ist erlaubt:
+          <table class="ophelp">
+            <tr><td>NICHT</td><td><code>¬</code> / <code>~</code></td>
+                <td>UND</td><td><code>∧</code> / <code>&amp;</code></td></tr>
+            <tr><td>ODER</td><td><code>∨</code> / <code>|</code></td>
+                <td>XOR</td><td><code>⊕</code> / <code>^</code></td></tr>
+            <tr><td>Implikation</td><td><code>→</code> / <code>-&gt;</code></td>
+                <td>Äquivalenz</td><td><code>↔</code> / <code>&lt;-&gt;</code></td></tr>
+          </table>
+          Variablen: <code>x0</code> … <code>x4</code> (oder <code>a</code> … <code>e</code>) —
+          die Anzahl wird automatisch erkannt.<br>
+          Die Negation <code>¬x1</code> erscheint in der Vorschau als x̄₁ (Überstrich);
+          <code>¬(…)</code> überstreicht den ganzen Ausdruck.<br>
+          Beispiel: <code>(x1 ∧ ¬x2) ∨ (¬x1 ∧ x2)</code>
+        </div>
+      </div>
+
+      <div class="tabpage" id="tab-tt">
+        <div class="row">
+          <label>Variablen</label>
+          <select class="field" id="nvars" style="width:70px">
+            <option value="2">2</option><option value="3" selected>3</option>
+            <option value="4">4</option><option value="5">5</option>
+          </select>
+        </div>
+        <div class="row">
+          <input type="text" id="mintermInput" placeholder="Minterme, z. B. 0,4,5,6,7">
+          <button id="applyMinterms">Übernehmen</button>
+        </div>
+        <div class="ttgrid" id="ttgrid"></div>
+        <div class="hint">Klicke in der Spalte <b>f</b>, um einzelne Ausgabewerte umzuschalten —
+          oder gib oben die Minterme (Zeilennummern mit f&nbsp;=&nbsp;1) an.</div>
+      </div>
+
+      <div class="tabpage" id="tab-sop">
+        <textarea id="sopInput" rows="6" spellcheck="false" placeholder="ein Produktterm pro Zeile&#10;x2 x1 x0&#10;x2 ¬x1 x0"></textarea>
+        <div class="hint">Jede Zeile ist ein Produktterm (UND-Verknüpfung der Literale,
+          durch Leerzeichen getrennt); die Zeilen werden mit ODER verknüpft.<br>
+          <code>¬</code> oder <code>~</code> negiert ein Literal, z.&nbsp;B. <code>x2 ¬x1 x0</code>.</div>
+      </div>
+
+      <div class="preview" id="preview" hidden></div>
+      <div class="status muted" id="status"></div>
+    </div>
+
+    <div class="card legend">
+      <h2>Legend</h2>
+      <div><span class="sw" style="border-color:var(--blue)"></span>0-edge (low)</div>
+      <div><span class="sw" style="border-color:var(--red)"></span>1-edge (high)</div>
+      <div><span style="display:inline-block;width:18px;height:13px;background:var(--nodefill);border:1px solid var(--nodestroke);border-radius:2px;vertical-align:middle;margin-right:7px"></span>decision node / terminal</div>
+      <div><span style="display:inline-block;width:16px;height:13px;border:2px solid var(--green);border-radius:50%;vertical-align:middle;margin-right:7px"></span>node affected by a rule</div>
+      <div style="margin-top:6px;color:#8a93a6">Keys: ← → step · space play/pause</div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <div class="caption">
+      <div>
+        <div class="captitle" id="capTitle">—</div>
+        <div class="capdesc" id="capDesc"></div>
+      </div>
+      <div class="stepinfo" id="stepCount"></div>
+    </div>
+    <div class="stage" id="stage"></div>
+    <div class="controls">
+      <button class="nav" id="first" title="First step">⏮</button>
+      <button class="nav" id="prev" title="Previous">◀</button>
+      <div class="chips" id="chips"></div>
+      <button class="nav" id="next" title="Next">▶</button>
+      <button class="nav" id="last" title="Last step">⏭</button>
+      <button class="playbtn" id="play">▶ Play</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ============================================================
+   1. PARSER  — Boolean expression -> truth table
+   x_i = bit i of the assignment integer (x0 = LSB).
+   ============================================================ */
+function tokenize(s){
+  const toks=[]; let i=0;
+  const two=[["<->","IFF"],["->","IMP"]];
+  const uni={"∧":"AND","∨":"OR","¬":"NOT","⊕":"XOR","→":"IMP","↔":"IFF","·":"AND"};
+  while(i<s.length){
+    const c=s[i];
+    if(/\s/.test(c)){i++;continue;}
+    let matched=false;
+    for(const [t,k] of two){ if(s.startsWith(t,i)){toks.push({k});i+=t.length;matched=true;break;} }
+    if(matched)continue;
+    if(uni[c]){toks.push({k:uni[c]});i++;continue;}
+    if(c==='('){toks.push({k:"LP"});i++;continue;}
+    if(c===')'){toks.push({k:"RP"});i++;continue;}
+    if(c==='~'||c==='!'){toks.push({k:"NOT"});i++;continue;}
+    if(c==='&'||c==='*'){toks.push({k:"AND"});i++;continue;}
+    if(c==='|'||c==='+'){toks.push({k:"OR"});i++;continue;}
+    if(c==='^'){toks.push({k:"XOR"});i++;continue;}
+    if(c==='x'&&/\d/.test(s[i+1]||'')){ let j=i+1; while(/\d/.test(s[j]||''))j++;
+      toks.push({k:"VAR",idx:parseInt(s.slice(i+1,j),10)}); i=j; continue; }
+    if(/[01]/.test(c)){ toks.push({k:"CONST",v:+c}); i++; continue; }
+    if(/[a-z]/i.test(c)){ toks.push({k:"VAR",idx:c.toLowerCase().charCodeAt(0)-97}); i++; continue; }
+    throw new Error("Unerwartetes Zeichen: '"+c+"'");
+  }
+  return toks;
+}
+function detectN(str){
+  let mx=-1;
+  for(const t of tokenize(str)) if(t.k==="VAR"){ if(t.idx>4) throw new Error("Höchstens 5 Variablen möglich (x0…x4)"); mx=Math.max(mx,t.idx); }
+  return Math.max(mx+1,1);
+}
+function parseExpr(str,n){
+  const t=tokenize(str); let p=0;
+  const peek=()=>t[p], eat=k=>{ if(!t[p]||t[p].k!==k) throw new Error("Syntaxfehler — Klammern prüfen"); return t[p++]; };
+  const atomStart=()=>{ const x=peek(); return x&&(x.k==="VAR"||x.k==="CONST"||x.k==="LP"||x.k==="NOT"); };
+  function atom(){
+    const x=peek();
+    if(!x) throw new Error("Ausdruck endet unerwartet");
+    if(x.k==="LP"){p++;const e=iff();eat("RP");return e;}
+    if(x.k==="CONST"){p++;return {t:"const",v:x.v};}
+    if(x.k==="VAR"){ if(x.idx>=n) throw new Error("Variable x"+x.idx+" außerhalb des Bereichs"); p++; return {t:"var",i:x.idx}; }
+    throw new Error("Syntaxfehler bei einem Operator");
+  }
+  function notP(){ if(peek()&&peek().k==="NOT"){p++;return {t:"not",a:notP()};} return atom(); }
+  function andP(){ let l=notP(); while(peek()&&(peek().k==="AND"||atomStart())){ if(peek().k==="AND")p++; l={t:"and",a:l,b:notP()}; } return l; }
+  function xorP(){ let l=andP(); while(peek()&&peek().k==="XOR"){p++;l={t:"xor",a:l,b:andP()};} return l; }
+  function orP(){ let l=xorP(); while(peek()&&peek().k==="OR"){p++;l={t:"or",a:l,b:xorP()};} return l; }
+  function impP(){ let l=orP(); if(peek()&&peek().k==="IMP"){p++;return {t:"imp",a:l,b:impP()};} return l; }
+  function iff(){ let l=impP(); while(peek()&&peek().k==="IFF"){p++;l={t:"iff",a:l,b:impP()};} return l; }
+  const ast=iff();
+  if(p!==t.length) throw new Error("Syntaxfehler — überzählige Zeichen am Ende");
+  return ast;
+}
+function evalAst(node,a){
+  switch(node.t){
+    case "const":return node.v;
+    case "var":return (a>>node.i)&1;
+    case "not":return evalAst(node.a,a)?0:1;
+    case "and":return (evalAst(node.a,a)&&evalAst(node.b,a))?1:0;
+    case "or": return (evalAst(node.a,a)||evalAst(node.b,a))?1:0;
+    case "xor":return (evalAst(node.a,a)^evalAst(node.b,a));
+    case "imp":return (!evalAst(node.a,a)||evalAst(node.b,a))?1:0;
+    case "iff":return (evalAst(node.a,a)===evalAst(node.b,a))?1:0;
+  }
+  return 0;
+}
+function truthTableFromExpr(str,n){
+  const ast=parseExpr(str,n);
+  const tt=new Uint8Array(1<<n);
+  for(let a=0;a<tt.length;a++) tt[a]=evalAst(ast,a);
+  return tt;
+}
+function sopToExpr(text){
+  const terms=text.split(/\n/).map(s=>s.trim()).filter(Boolean);
+  return terms.map(t=>"("+t+")").join(" | ");
+}
+
+/* ---- pretty-printer: AST -> HTML in math notation (x̄₁ ∧ x₂) ---- */
+const PREC={iff:1,imp:2,or:3,xor:4,and:5,not:6,var:7,const:7};
+function astToHTML(node,letters){
+  const varName=i=> letters? "abcde"[i] : `x<sub>${i}</sub>`;
+  function bin(n,sym){
+    /* slide style: parenthesise any binary subexpression under a different
+       binary operator, e.g. (x1 ∧ x̄2) ∨ (x̄1 ∧ x2) */
+    const side=c=>{ const h=rec(c);
+      return (PREC[c.t]<=5 && c.t!==n.t)? `(${h})` : h; };
+    return side(n.a)+` ${sym} `+side(n.b);
+  }
+  function rec(n){
+    switch(n.t){
+      case "const":return String(n.v);
+      case "var":  return varName(n.i);
+      /* negation = overline; spans the whole subexpression like x̄ / x‾∨‾y */
+      case "not":  return `<span class="ov">${rec(n.a)}</span>`;
+      case "and":  return bin(n,"∧");
+      case "or":   return bin(n,"∨");
+      case "xor":  return bin(n,"⊕");
+      case "imp":  return bin(n,"→");
+      case "iff":  return bin(n,"↔");
+    }
+    return "";
+  }
+  return rec(node);
+}
+
+/* ============================================================
+   2. GRAPH  — full decision tree + step-recorded reduction
+   ============================================================ */
+let ID=0;
+function makeGraph(tt,n){
+  ID=0;
+  const nodes=new Map();
+  function newNode(o){ o.id=ID++; nodes.set(o.id,o); return o.id; }
+  function build(depth,assign){
+    if(depth===n) return newNode({kind:"leaf",value:tt[assign]});
+    const low=build(depth+1,assign);
+    const high=build(depth+1,assign|(1<<depth));
+    return newNode({kind:"node",varIndex:depth,low,high,assign});
+  }
+  const root=build(0,0);
+  return {nodes,root,n};
+}
+function redirect(g,oldId,newId){
+  if(g.root===oldId)g.root=newId;
+  for(const nd of g.nodes.values()){
+    if(nd.kind!=="node")continue;
+    if(nd.low===oldId)nd.low=newId;
+    if(nd.high===oldId)nd.high=newId;
+  }
+}
+function reachable(g){
+  const seen=new Set();
+  (function w(id){ if(seen.has(id))return;seen.add(id);const s=g.nodes.get(id);
+    if(s.kind==="node"){w(s.low);w(s.high);} })(g.root);
+  return seen;
+}
+function succEquiv(g,aId,bId){
+  if(aId===bId)return true;
+  const a=g.nodes.get(aId),b=g.nodes.get(bId);
+  return a.kind==="leaf"&&b.kind==="leaf"&&a.value===b.value;
+}
+function snapshot(g,meta){
+  const seen=new Set(); const out=[];
+  (function walk(id){
+    if(seen.has(id))return; seen.add(id);
+    const s=g.nodes.get(id);
+    const copy={id:s.id,kind:s.kind};
+    if(s.kind==="leaf"){copy.value=s.value; copy.assign=s.assign;}
+    else{copy.varIndex=s.varIndex;copy.low=s.low;copy.high=s.high;}
+    out.push(copy);
+    if(s.kind==="node"){walk(s.low);walk(s.high);}
+  })(g.root);
+  return Object.assign({root:g.root,highlightIds:[],showMinterms:false,mode:"dag",
+          nodes:out,byId:new Map(out.map(o=>[o.id,o])),n:g.n},meta);
+}
+
+function buildFrames(tt,n){
+  const g=makeGraph(tt,n);
+  const frames=[];
+  frames.push(snapshot(g,{title:"Decision tree",desc:"Complete Shannon expansion of f — each root-to-leaf path is one input assignment",
+                          chip:"Tree",mode:"tree",showMinterms:true}));
+  frames.push(snapshot(g,{title:"Initial graph",desc:"Starting point of the reduction",chip:"Start",mode:"tree"}));
+
+  let changed=true, guard=0;
+  while(changed && guard++<400){
+    changed=false;
+
+    /* Rule 1 — elimination, one frame per affected level */
+    for(let d=n-1; d>=0; d--){
+      const kept=[]; let again=true;
+      while(again){
+        again=false;
+        for(const id of [...reachable(g)]){
+          const nd=g.nodes.get(id);
+          if(nd.kind!=="node"||nd.varIndex!==d)continue;
+          if(succEquiv(g,nd.low,nd.high)){ redirect(g,id,nd.low); kept.push(nd.low); again=true; break; }
+        }
+      }
+      if(kept.length){ changed=true;
+        frames.push(snapshot(g,{title:"Rule 1 — Elimination",chip:"R1 x"+d,rule:"r1",
+          desc:"x"+d+" nodes whose 0- and 1-edges lead to the same successor are removed",
+          highlightIds:[...new Set(kept)]})); }
+    }
+
+    /* Rule 2 — merging, terminals first then bottom-up */
+    const levels=[{leaf:true}];
+    for(let d=n-1; d>=0; d--) levels.push({leaf:false,d});
+    for(const lv of levels){
+      const groups=new Map();
+      for(const id of [...reachable(g)]){
+        const nd=g.nodes.get(id);
+        if(lv.leaf){ if(nd.kind!=="leaf")continue; }
+        else{ if(nd.kind!=="node"||nd.varIndex!==lv.d)continue; }
+        const sig=nd.kind==="leaf"?("L"+nd.value):("N"+nd.varIndex+"_"+nd.low+"_"+nd.high);
+        if(!groups.has(sig))groups.set(sig,[]);
+        groups.get(sig).push(id);
+      }
+      const survivors=[];
+      for(const grp of groups.values()){
+        if(grp.length<2)continue;
+        const s=grp[0];
+        for(let k=1;k<grp.length;k++) redirect(g,grp[k],s);
+        survivors.push(s);
+      }
+      if(survivors.length){ changed=true;
+        frames.push(snapshot(g,{title:"Rule 2 — Merging",rule:"r2",
+          chip:lv.leaf?"R2 0/1":"R2 x"+lv.d,
+          desc:lv.leaf?"Identical terminal nodes are merged into one":"Isomorphic x"+lv.d+" nodes are merged into one",
+          highlightIds:survivors})); }
+    }
+  }
+
+  frames.push(snapshot(g,{title:"ROBDD",chip:"ROBDD",
+    desc:"Fully reduced — the canonical form of f for this variable order"}));
+  frames.forEach(layoutFrame);
+  return frames;
+}
+
+/* ============================================================
+   3. LAYOUT
+   ============================================================ */
+function sizeFor(nd){
+  if(nd.kind==="leaf") return {w:42,h:34};
+  const wByLevel=[150,116,90,70,62];
+  return {w:wByLevel[Math.min(nd.varIndex,4)], h:32};
+}
+/* full-tree frames: tidy symmetric binary tree */
+function treeLayout(fr){
+  const slot=fr.n<=3?68:fr.n===4?58:48, levelH=100, top=40;
+  let leaf=0;
+  (function place(id,depth){
+    const nd=fr.byId.get(id); const s=sizeFor(nd);
+    nd.w=s.w; nd.h=s.h; nd.y=top+depth*levelH;
+    if(nd.kind==="leaf"){ nd.x=(leaf+0.5)*slot; leaf++; return; }
+    place(nd.low,depth+1); place(nd.high,depth+1);
+    nd.x=(fr.byId.get(nd.low).x+fr.byId.get(nd.high).x)/2;
+  })(fr.root,0);
+}
+/* reduced frames: layered barycenter + final child-centering passes */
+function dagLayout(fr){
+  const levelH=108, top=40;
+  const lvOf=nd=> nd.kind==="leaf"? fr.n : nd.varIndex;
+  const gapFor=L=> L===fr.n? 66:56;
+  const levels=[];
+  for(const nd of fr.nodes){ const s=sizeFor(nd); nd.w=s.w; nd.h=s.h;
+    (levels[lvOf(nd)]||(levels[lvOf(nd)]=[])).push(nd); }
+  const seen=new Set(), fv=new Map(); let vc=0;
+  (function dfs(id){ if(seen.has(id))return; seen.add(id); fv.set(id,vc++);
+    const nd=fr.byId.get(id); if(nd.kind==="node"){dfs(nd.low);dfs(nd.high);} })(fr.root);
+  for(const lv of levels){ if(lv) lv.sort((a,b)=>(fv.get(a.id)??0)-(fv.get(b.id)??0)); }
+  const childrenOf=nd=> nd.kind==="node"? [fr.byId.get(nd.low),fr.byId.get(nd.high)]:[];
+  const parents=new Map(fr.nodes.map(n=>[n.id,[]]));
+  for(const nd of fr.nodes) for(const c of childrenOf(nd)) parents.get(c.id).push(nd);
+
+  const idxs=[...levels.keys()].filter(i=>levels[i]);
+  for(const L of idxs){ const lv=levels[L], gap=gapFor(L); let x=0;
+    for(let i=0;i<lv.length;i++){ if(i) x+=lv[i-1].w/2+lv[i].w/2+gap; lv[i].x=x; }
+    const mid=(lv[0].x+lv[lv.length-1].x)/2; for(const nd of lv) nd.x-=mid; }
+
+  function relax(lv,desired,gap){
+    const order=[...lv].sort((a,b)=>desired.get(a.id)-desired.get(b.id));
+    for(const nd of order) nd.x=desired.get(nd.id);
+    for(let i=1;i<order.length;i++){ const need=order[i-1].x+order[i-1].w/2+order[i].w/2+gap;
+      if(order[i].x<need) order[i].x=need; }
+    for(let i=order.length-2;i>=0;i--){ const need=order[i+1].x-order[i+1].w/2-order[i].w/2-gap;
+      if(order[i].x>need) order[i].x=need; }
+    /* cancel the net translation overlap-resolution introduced, else levels drift apart */
+    let mD=0,mA=0;
+    for(const nd of order){ mD+=desired.get(nd.id); mA+=nd.x; }
+    const shift=(mD-mA)/order.length;
+    for(const nd of order) nd.x+=shift;
+  }
+  /* phase 1: alternating parent/child barycenter sweeps */
+  for(let it=0;it<50;it++){
+    const down=it%2===0;
+    for(const L of (down?idxs:[...idxs].reverse())){ const lv=levels[L];
+      const desired=new Map();
+      for(const nd of lv){ const nb=down? parents.get(nd.id): childrenOf(nd);
+        desired.set(nd.id, nb.length? nb.reduce((s,p)=>s+p.x,0)/nb.length : nd.x); }
+      relax(lv,desired,gapFor(L));
+    }
+  }
+  /* phase 2: combined neighbourhood averaging */
+  for(let it=0;it<12;it++) for(const L of idxs){ const lv=levels[L];
+    const desired=new Map();
+    for(const nd of lv){ const nb=[...parents.get(nd.id),...childrenOf(nd)];
+      desired.set(nd.id, nb.length? nb.reduce((s,p)=>s+p.x,0)/nb.length : nd.x); }
+    relax(lv,desired,gapFor(L)); }
+  /* phase 3: bottom-up child-centering — parents sit centred over children */
+  for(let it=0;it<8;it++) for(const L of [...idxs].reverse()){ const lv=levels[L];
+    const desired=new Map();
+    for(const nd of lv){ const ch=childrenOf(nd);
+      desired.set(nd.id, ch.length? ch.reduce((s,c)=>s+c.x,0)/ch.length : nd.x); }
+    relax(lv,desired,gapFor(L)); }
+
+  for(const nd of fr.nodes) nd.y=top+lvOf(nd)*levelH;
+}
+function layoutFrame(fr){ (fr.mode==="tree"?treeLayout:dagLayout)(fr); }
+
+/* ============================================================
+   4. EDGE ROUTING — slots, pair bows, box avoidance
+   ============================================================ */
+function qbez(e,t){ /* cubic bezier */
+  const mt=1-t, a=mt*mt*mt, b=3*mt*mt*t, c=3*mt*t*t, d=t*t*t;
+  return { x: a*e.sx + b*e.c1x + c*e.c2x + d*e.ex,
+           y: a*e.sy + b*e.c1y + c*e.c2y + d*e.ey };
+}
+function edgeHitsBox(e,fr){
+  for(const nd of fr.nodes){
+    if(nd.id===e.src.id||nd.id===e.dst.id)continue;
+    const rx=nd.w/2+9, ry=nd.h/2+8;
+    for(let i=1;i<22;i++){
+      const p=qbez(e,i/22);
+      if(Math.abs(p.x-nd.x)<rx && Math.abs(p.y-nd.y)<ry) return true;
+    }
+  }
+  return false;
+}
+function computeEdges(fr){
+  const edges=[];
+  for(const nd of fr.nodes){
+    if(nd.kind!=="node")continue;
+    edges.push({src:nd,dst:fr.byId.get(nd.low),bit:0});
+    edges.push({src:nd,dst:fr.byId.get(nd.high),bit:1});
+  }
+  /* source slots: 0-edge exits left of centre, 1-edge right of centre */
+  for(const e of edges){
+    const off=Math.min(e.src.w*0.22,26);
+    e.sx=e.src.x+(e.bit?off:-off);
+    e.sy=e.src.y+e.src.h/2;
+  }
+  /* target slots: incoming edges sorted by origin, spread across the top */
+  const byDst=new Map();
+  for(const e of edges){ if(!byDst.has(e.dst.id))byDst.set(e.dst.id,[]); byDst.get(e.dst.id).push(e); }
+  for(const list of byDst.values()){
+    list.sort((a,b)=>a.sx-b.sx||a.bit-b.bit);
+    const d=list[0].dst, span=Math.max(0,d.w-16);
+    list.forEach((e,i)=>{
+      const t=list.length===1?0.5:i/(list.length-1);
+      e.ex=d.x-span/2+span*t; e.ey=d.y-d.h/2;
+    });
+  }
+  /* default controls: straight line, except wide-travelling edges which
+     get a curve that enters the target vertically (avoids grazing
+     neighbours of the target) */
+  for(const e of edges){
+    const dx=e.ex-e.sx, dy=e.ey-e.sy;
+    if(Math.abs(dx)>90){
+      const d=Math.min(46,Math.abs(dy)*0.5);
+      e.c1x=e.sx+dx*0.22; e.c1y=e.sy+d;
+      e.c2x=e.ex;         e.c2y=e.ey-d;
+      e.bowed=true;
+    }else{
+      e.c1x=e.sx+dx/3;   e.c1y=e.sy+dy/3;
+      e.c2x=e.sx+2*dx/3; e.c2y=e.sy+2*dy/3;
+      e.bowed=false;
+    }
+  }
+  /* duplicate 0/1 edges to the same child: symmetric lens bows */
+  const byPair=new Map();
+  for(const e of edges){ const k=e.src.id+">"+e.dst.id;
+    if(!byPair.has(k))byPair.set(k,[]); byPair.get(k).push(e); }
+  for(const pair of byPair.values()){
+    if(pair.length<2)continue;
+    for(const e of pair){
+      const dx=e.ex-e.sx, dy=e.ey-e.sy, len=Math.hypot(dx,dy)||1;
+      const px=-dy/len, py=dx/len, s=e.bit?1:-1;      // perpendicular
+      e.c1x+=px*20*s; e.c1y+=py*20*s;
+      e.c2x+=px*20*s; e.c2y+=py*20*s;
+      e.bowed=true;
+    }
+  }
+  /* bow around any box the edge would cross */
+  for(const e of edges){
+    if(!edgeHitsBox(e,fr))continue;
+    const base=Math.sign(e.ex-e.sx)||1;
+    let done=false;
+    for(const mag of [26,44,66,92,120,152,190]){
+      for(const s of [base,-base]){
+        const ox=s*mag;
+        e.c1x+=ox; e.c2x+=ox;
+        if(!edgeHitsBox(e,fr)){ e.bowed=true; done=true; break; }
+        e.c1x-=ox; e.c2x-=ox;
+      }
+      if(done)break;
+    }
+    if(done)continue;
+    /* fallback: sweep around the outside of every box in the corridor,
+       escalating outward until the sampled curve is verified clear */
+    const y0=Math.min(e.sy,e.ey)-6, y1=Math.max(e.sy,e.ey)+6;
+    let lB=1e9,rB=-1e9;
+    for(const nd of fr.nodes){
+      if(nd.id===e.src.id||nd.id===e.dst.id)continue;
+      if(nd.y+nd.h/2<y0||nd.y-nd.h/2>y1)continue;
+      lB=Math.min(lB,nd.x-nd.w/2); rB=Math.max(rB,nd.x+nd.w/2);
+    }
+    if(rB<lB)continue;
+    const mid=(e.sx+e.ex)/2;
+    const goLeft=Math.abs(mid-lB)<=Math.abs(mid-rB);
+    const oc1y=e.c1y, oc2y=e.c2y;
+    e.c1y=e.sy+(e.ey-e.sy)/3; e.c2y=e.sy+2*(e.ey-e.sy)/3;
+    for(let k=0;k<7;k++){
+      const sideX=goLeft? lB-34-k*44 : rB+34+k*44;
+      e.c1x=e.c2x=sideX; e.bowed=true;
+      if(!edgeHitsBox(e,fr)) break;
+    }
+    if(edgeHitsBox(e,fr)){ e.c1y=oc1y; e.c2y=oc2y; }  // give up gracefully
+  }
+  return edges;
+}
+
+/* ============================================================
+   5. SVG RENDERER
+   ============================================================ */
+const NS="http://www.w3.org/2000/svg";
+function varLabelSVG(varIndex){
+  return `x<tspan dy="4" font-size="12">${varIndex}</tspan>`;
+}
+function mintermLabelSVG(assign,n){
+  let out="";
+  for(let i=n-1;i>=0;i--){
+    const bit=(assign>>i)&1;
+    const dec=bit? "" : ' text-decoration="overline"';
+    out+=`<tspan${dec}>x</tspan><tspan dy="4" font-size="10">${i}</tspan><tspan dy="-4"> </tspan>`;
+  }
+  return out;
+}
+function renderFrame(fr){
+  const edges=computeEdges(fr);
+  const pad=40;
+  let minX=1e9,minY=1e9,maxX=-1e9,maxY=-1e9;
+  const acc=(x,y)=>{minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);};
+  for(const nd of fr.nodes){ acc(nd.x-nd.w/2,nd.y-nd.h/2); acc(nd.x+nd.w/2,nd.y+nd.h/2); }
+  for(const e of edges) for(let i=0;i<=6;i++){ const p=qbez(e,i/6); acc(p.x,p.y); }
+  const showM=fr.showMinterms&&fr.n<=3;
+  if(showM) maxY+=42;
+  const vbX=minX-pad, vbY=minY-pad, vbW=(maxX-minX)+2*pad, vbH=(maxY-minY)+2*pad;
+
+  let edgeSVG="", labelSVG="", nodeSVG="", hlSVG="";
+
+  for(const e of edges){
+    const col=e.bit? "var(--red)":"var(--blue)";
+    const marker=e.bit? "url(#arR)":"url(#arB)";
+    const d=e.bowed
+      ? `M ${e.sx.toFixed(1)} ${e.sy.toFixed(1)} C ${e.c1x.toFixed(1)} ${e.c1y.toFixed(1)} ${e.c2x.toFixed(1)} ${e.c2y.toFixed(1)} ${e.ex.toFixed(1)} ${e.ey.toFixed(1)}`
+      : `M ${e.sx.toFixed(1)} ${e.sy.toFixed(1)} L ${e.ex.toFixed(1)} ${e.ey.toFixed(1)}`;
+    edgeSVG+=`<path d="${d}" fill="none" stroke="${col}" stroke-width="2.2" marker-end="${marker}"/>`;
+    /* label a fixed distance from the source, offset to the edge's side */
+    const len=Math.hypot(e.ex-e.sx,e.ey-e.sy)||1;
+    const p=qbez(e,Math.min(0.32,26/len));
+    const lx=p.x+(e.bit?9:-9), ly=p.y+4;
+    labelSVG+=`<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" font-size="13.5" text-anchor="middle" font-family="Georgia,serif"
+      fill="#1c2333" stroke="#fff" stroke-width="3.5" paint-order="stroke">${e.bit}</text>`;
+  }
+  for(const nd of fr.nodes){
+    const x=nd.x-nd.w/2, y=nd.y-nd.h/2;
+    nodeSVG+=`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${nd.w}" height="${nd.h}" rx="3"
+      fill="var(--nodefill)" stroke="var(--nodestroke)" stroke-width="1.2"/>`;
+    if(nd.kind==="leaf"){
+      nodeSVG+=`<text x="${nd.x}" y="${nd.y+5.5}" text-anchor="middle" font-size="16" font-weight="700" font-family="Georgia,serif">${nd.value}</text>`;
+      if(showM && nd.value===1){
+        labelSVG+=`<text x="${nd.x}" y="${(nd.y+nd.h/2+22).toFixed(1)}" text-anchor="middle" font-size="13.5" font-style="italic" font-family="Georgia,serif">${mintermLabelSVG(nd.assign,fr.n)}</text>`;
+      }
+    }else{
+      nodeSVG+=`<text x="${nd.x}" y="${nd.y+5.5}" text-anchor="middle" font-size="16.5" font-style="italic" font-family="Georgia,serif">${varLabelSVG(nd.varIndex)}</text>`;
+    }
+  }
+  for(const hid of fr.highlightIds){
+    const h=fr.byId.get(hid); if(!h)continue;
+    hlSVG+=`<ellipse cx="${h.x}" cy="${h.y}" rx="${(h.w/2+14).toFixed(1)}" ry="${(h.h/2+11).toFixed(1)}" fill="none" stroke="var(--green)" stroke-width="2.6"/>`;
+  }
+
+  return `<svg viewBox="${vbX.toFixed(1)} ${vbY.toFixed(1)} ${vbW.toFixed(1)} ${vbH.toFixed(1)}" width="${vbW.toFixed(0)}" height="${vbH.toFixed(0)}" xmlns="${NS}">
+    <defs>
+      <marker id="arB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+        <path d="M0,0 L10,5 L0,10 z" fill="var(--blue)"/></marker>
+      <marker id="arR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+        <path d="M0,0 L10,5 L0,10 z" fill="var(--red)"/></marker>
+    </defs>
+    ${edgeSVG}${nodeSVG}${hlSVG}${labelSVG}
+  </svg>`;
+}
+
+/* ============================================================
+   6. UI
+   ============================================================ */
+const $=id=>document.getElementById(id);
+const state={frames:[],cur:0,timer:null};
+let activeTab="expr";
+
+/* ---- status line ---- */
+function setStatus(kind,msg){
+  const el=$("status");
+  el.className="status "+kind;
+  el.textContent=msg;
+}
+
+/* ---- truth-table grid ---- */
+function buildTTgrid(){
+  const n=+$("nvars").value, rows=1<<n;
+  let h='<table class="tt"><thead><tr>';
+  for(let i=n-1;i>=0;i--) h+=`<th>x${i}</th>`;
+  h+='<th>#</th><th>f</th></tr></thead><tbody>';
+  for(let a=0;a<rows;a++){
+    h+='<tr>';
+    for(let i=n-1;i>=0;i--) h+=`<td>${(a>>i)&1}</td>`;
+    h+=`<td style="color:#b9c0cf">${a}</td>`;
+    h+=`<td class="out zero" data-a="${a}" data-v="0">0</td></tr>`;
+  }
+  h+='</tbody></table>';
+  $("ttgrid").innerHTML=h;
+  $("ttgrid").querySelectorAll("td.out").forEach(td=>{
+    td.onclick=()=>{ setCell(td,td.dataset.v==="1"?0:1); syncMintermField(); if(activeTab==="tt")tryBuild(); };
+  });
+}
+function setCell(td,v){ td.dataset.v=v; td.textContent=v; td.className="out "+(v?"one":"zero"); }
+function syncMintermField(){
+  const ms=[...$("ttgrid").querySelectorAll("td.out")].filter(t=>t.dataset.v==="1").map(t=>t.dataset.a);
+  $("mintermInput").value=ms.join(",");
+}
+function applyMintermsToGrid(){
+  const set=new Set($("mintermInput").value.split(/[^\d]+/).filter(s=>s!=="").map(Number));
+  $("ttgrid").querySelectorAll("td.out").forEach(td=>setCell(td,set.has(+td.dataset.a)?1:0));
+}
+function readTTgrid(n){
+  const tt=new Uint8Array(1<<n);
+  $("ttgrid").querySelectorAll("td.out").forEach(td=>{ tt[+td.dataset.a]=+td.dataset.v; });
+  return tt;
+}
+function fillGridFromTT(tt,n){
+  if(n<2||n>5)return;
+  $("nvars").value=String(n);
+  buildTTgrid();
+  $("ttgrid").querySelectorAll("td.out").forEach(td=>setCell(td,tt[+td.dataset.a]));
+  syncMintermField();
+}
+
+/* ---- tabs ---- */
+function setTab(tab){
+  activeTab=tab;
+  document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));
+  document.querySelectorAll(".tabpage").forEach(p=>p.classList.toggle("active",p.id==="tab-"+tab));
+  tryBuild();
+}
+
+/* ---- build (auto, debounced for typing) ---- */
+let buildTimer=null;
+function scheduleBuild(){ clearTimeout(buildTimer); buildTimer=setTimeout(tryBuild,350); }
+function tryBuild(){
+  let n,tt,src=null;
+  try{
+    if(activeTab==="expr"){
+      src=$("exprInput").value;
+      if(!src.trim()){ setStatus("muted","Gib einen Booleschen Ausdruck ein"); $("preview").hidden=true; return; }
+      n=detectN(src); tt=truthTableFromExpr(src,n);
+    }else if(activeTab==="sop"){
+      src=sopToExpr($("sopInput").value);
+      if(!src){ setStatus("muted","Gib Produktterme ein, einen pro Zeile"); $("preview").hidden=true; return; }
+      n=detectN(src); tt=truthTableFromExpr(src,n);
+    }else{
+      n=+$("nvars").value; tt=readTTgrid(n);
+    }
+  }catch(e){ setStatus("bad","✕ "+e.message); return; }
+  setStatus("ok",`✓ Gültig — ${n} Variable${n>1?"n":""} (x0…x${n-1})`);
+  if(src!==null){
+    const letters=!/x\s*\d/.test(src) && /[a-e]/i.test(src);
+    $("preview").innerHTML=`<span class="lbl">f&nbsp;=</span>`+astToHTML(parseExpr(src,n),letters);
+    $("preview").hidden=false;
+  }else{
+    $("preview").hidden=true;
+  }
+  if(activeTab!=="tt") fillGridFromTT(tt,n);
+  state.frames=buildFrames(tt,n);
+  buildChips();
+  stopPlay();
+  showFrame(0);
+}
+
+/* ---- slideshow ---- */
+function buildChips(){
+  const c=$("chips"); c.innerHTML="";
+  state.frames.forEach((fr,i)=>{
+    const b=document.createElement("button");
+    b.className="chip"+(fr.rule==="r1"?" r1":fr.rule==="r2"?" r2":"");
+    b.textContent=fr.chip;
+    b.onclick=()=>{stopPlay();showFrame(i);};
+    c.appendChild(b);
+  });
+}
+function showFrame(i){
+  if(!state.frames.length)return;
+  state.cur=Math.max(0,Math.min(state.frames.length-1,i));
+  const fr=state.frames[state.cur];
+  $("stage").innerHTML=renderFrame(fr);
+  $("capTitle").textContent=fr.title;
+  $("capDesc").textContent=fr.desc||"";
+  $("stepCount").textContent=`Step ${state.cur+1} of ${state.frames.length}`;
+  [...$("chips").children].forEach((c,j)=>c.classList.toggle("active",j===state.cur));
+  $("first").disabled=$("prev").disabled=state.cur===0;
+  $("next").disabled=$("last").disabled=state.cur===state.frames.length-1;
+}
+function stopPlay(){ if(state.timer){clearInterval(state.timer);state.timer=null;$("play").textContent="▶ Play";} }
+function togglePlay(){
+  if(state.timer){stopPlay();return;}
+  if(state.cur>=state.frames.length-1) showFrame(0);
+  $("play").textContent="⏸ Pause";
+  state.timer=setInterval(()=>{
+    if(state.cur>=state.frames.length-1){stopPlay();return;}
+    showFrame(state.cur+1);
+  },1000);
+}
+
+/* ---- operator toolbar (math notation; keyboard shortcuts work too) ---- */
+const OPS=[["¬","NICHT (~)"],["∧","UND (&)"],["∨","ODER (|)"],["⊕","XOR (^)"],
+           ["→","Implikation (->)"],["↔","Äquivalenz (<->)"],["(","Klammer auf"],[")","Klammer zu"]];
+for(const [sym,tip] of OPS){
+  const b=document.createElement("button");
+  b.textContent=sym; b.title=tip;
+  b.onclick=()=>{
+    const ta=$("exprInput"), s=ta.selectionStart, e=ta.selectionEnd;
+    const ins=/[∧∨⊕→↔]/.test(sym)?" "+sym+" ":sym;
+    ta.value=ta.value.slice(0,s)+ins+ta.value.slice(e);
+    ta.selectionStart=ta.selectionEnd=s+ins.length;
+    ta.focus(); scheduleBuild();
+  };
+  $("ops").appendChild(b);
+}
+
+/* ---- examples ---- */
+const EXAMPLES={
+  slide:"(x2 ∧ x1 ∧ x0) ∨ (x2 ∧ ¬x1 ∧ x0) ∨ (x2 ∧ x1 ∧ ¬x0) ∨ (x2 ∧ ¬x1 ∧ ¬x0) ∨ (¬x2 ∧ ¬x1 ∧ ¬x0)",
+  maj:"(x0 ∧ x1) ∨ (x0 ∧ x2) ∨ (x1 ∧ x2)",
+  xor2:"x0 ⊕ x1",
+  mux:"(¬x2 ∧ x0) ∨ (x2 ∧ x1)",
+  parity4:"x0 ⊕ x1 ⊕ x2 ⊕ x3",
+};
+$("examples").onchange=e=>{
+  const key=e.target.value; if(!key)return;
+  $("exprInput").value=EXAMPLES[key];
+  setTab("expr");
+  e.target.value="";
+};
+
+/* ---- events ---- */
+document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
+$("exprInput").addEventListener("input",scheduleBuild);
+$("sopInput").addEventListener("input",scheduleBuild);
+$("nvars").onchange=()=>{ buildTTgrid(); if(activeTab==="tt")tryBuild(); };
+$("applyMinterms").onclick=()=>{ applyMintermsToGrid(); if(activeTab==="tt")tryBuild(); };
+$("mintermInput").addEventListener("keydown",e=>{ if(e.key==="Enter"){applyMintermsToGrid(); if(activeTab==="tt")tryBuild();} });
+$("first").onclick=()=>{stopPlay();showFrame(0);};
+$("prev").onclick=()=>{stopPlay();showFrame(state.cur-1);};
+$("next").onclick=()=>{stopPlay();showFrame(state.cur+1);};
+$("last").onclick=()=>{stopPlay();showFrame(state.frames.length-1);};
+$("play").onclick=togglePlay;
+document.addEventListener("keydown",e=>{
+  if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))return;
+  if(e.key==="ArrowRight"){stopPlay();showFrame(state.cur+1);}
+  else if(e.key==="ArrowLeft"){stopPlay();showFrame(state.cur-1);}
+  else if(e.key==="Home"){stopPlay();showFrame(0);}
+  else if(e.key==="End"){stopPlay();showFrame(state.frames.length-1);}
+  else if(e.key===" "){e.preventDefault();togglePlay();}
+});
+
+/* ---- boot ---- */
+buildTTgrid();
+$("exprInput").value=EXAMPLES.slide;
+tryBuild();
+</script>
+</body>
+</html>

@@ -100,6 +100,10 @@
   .chip.active{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
   .chip.r1.active{background:var(--green);border-color:var(--green)}
   .chip.r2.active{background:#7048e8;border-color:#7048e8}
+  /* smooth animations */
+  .card{animation:pop .22s ease}
+  .seg button,.ops button,.row button,.chip,.controls .nav,.playbtn{transition:all .15s ease}
+  textarea,input[type=text],select.field{transition:border-color .15s ease,box-shadow .15s ease}
 </style>
 </head>
 <body>
@@ -983,6 +987,3 @@ tryBuild();
 </script>
 </body>
 </html>
-
-</html>
-

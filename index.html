@@ -49,12 +49,15 @@
   table.ophelp td{padding:1px 10px 1px 0;font-size:11.5px}
   table.ophelp td:nth-child(odd){color:#6b7386}
 
-  .preview{margin-top:10px;padding:9px 12px;background:#f6f8fb;border:1px solid var(--line);
-           border-radius:8px;font:15.5px Georgia,serif;font-style:italic;color:var(--ink);
-           overflow-x:auto;white-space:nowrap}
-  .preview .lbl{color:var(--muted);font-style:normal;font-size:12px;margin-right:7px;font-family:"Segoe UI",sans-serif}
-  .preview sub{font-size:11px;font-style:italic}
-  .preview .ov{display:inline-block;border-top:1.4px solid var(--ink);padding:2px 2px 0;line-height:1.15}
+  .preview{margin-top:10px;padding:10px 14px;background:#f6f8fb;border:1px solid var(--line);
+           border-radius:8px;font:16px/2 Georgia,serif;color:var(--ink);letter-spacing:.2px}
+  .preview .lbl{margin-right:8px;white-space:nowrap}
+  .preview .lbl i{margin-right:5px}
+  .preview i{font-style:italic}
+  .preview sub{font-size:11px;font-style:normal;letter-spacing:0}
+  .preview .op{margin:0 1px;color:#3d4a63}
+  .preview .term{white-space:nowrap}
+  .preview .ov{display:inline-block;border-top:1.4px solid var(--ink);padding:1px 2px 0;line-height:1.15}
 
   .row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
   .row label{font-size:12px;color:var(--muted);flex:none}
@@ -113,7 +116,6 @@
     <div class="sub">Binary Decision Diagrams — build the tree, then reduce it step by step</div>
   </div>
   <div style="display:flex;align-items:center;gap:12px">
-  <a href="kv.html" style="font-size:12.5px;color:var(--accent);text-decoration:none">KV-Diagramm Solver →</a>
   <select id="examples">
     <option value="">Load example…</option>
     <option value="slide">Lecture example (3 vars)</option>
@@ -300,13 +302,13 @@ function sopToExpr(text){
 /* ---- pretty-printer: AST -> HTML in math notation (x̄₁ ∧ x₂) ---- */
 const PREC={iff:1,imp:2,or:3,xor:4,and:5,not:6,var:7,const:7};
 function astToHTML(node,letters){
-  const varName=i=> letters? "abcde"[i] : `x<sub>${i}</sub>`;
+  const varName=i=> letters? `<i>${"abcde"[i]}</i>` : `<i>x</i><sub>${i}</sub>`;
   function bin(n,sym){
     /* slide style: parenthesise any binary subexpression under a different
        binary operator, e.g. (x1 ∧ x̄2) ∨ (x̄1 ∧ x2) */
     const side=c=>{ const h=rec(c);
-      return (PREC[c.t]<=5 && c.t!==n.t)? `(${h})` : h; };
-    return side(n.a)+` ${sym} `+side(n.b);
+      return (PREC[c.t]<=5 && c.t!==n.t)? `<span class="term">(${h})</span>` : h; };
+    return side(n.a)+` <span class="op">${sym}</span> `+side(n.b);
   }
   function rec(n){
     switch(n.t){
@@ -882,7 +884,7 @@ function tryBuild(){
   setStatus("ok",`✓ Gültig — ${n} Variable${n>1?"n":""} (x0…x${n-1})`);
   if(src!==null){
     const letters=!/x\s*\d/.test(src) && /[a-e]/i.test(src);
-    $("preview").innerHTML=`<span class="lbl">f&nbsp;=</span>`+astToHTML(parseExpr(src,n),letters);
+    $("preview").innerHTML=`<span class="lbl"><i>f</i>=</span>`+astToHTML(parseExpr(src,n),letters);
     $("preview").hidden=false;
   }else{
     $("preview").hidden=true;

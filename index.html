@@ -186,6 +186,17 @@
       <div class="status muted" id="status"></div>
     </div>
 
+    <div class="card">
+      <h2>Variable Order</h2>
+      <input type="text" id="orderInput" placeholder="z. B. x2<x1<x0  (leer = Standard)" spellcheck="false">
+      <div class="hint">
+        Gib die gewünschte Variablenreihenfolge an, z.&nbsp;B.
+        <code>x2&lt;x1&lt;x0</code> oder <code>x0&lt;x2&lt;x1</code>.<br>
+        Die Variable links steht im ROBDD ganz oben (Wurzel).
+        Leer lassen für die Standardreihenfolge x0&nbsp;&lt;&nbsp;x1&nbsp;&lt;&nbsp;…
+      </div>
+    </div>
+
     <div class="card legend">
       <h2>Legend</h2>
       <div><span class="sw" style="border-color:var(--blue)"></span>0-edge (low)</div>
@@ -331,18 +342,22 @@ function astToHTML(node,letters){
    2. GRAPH  — full decision tree + step-recorded reduction
    ============================================================ */
 let ID=0;
-function makeGraph(tt,n){
+function makeGraph(tt,n,order){
+  /* order[depth] = original variable index tested at that depth.
+     Default (when order is null/undefined): [0,1,2,...,n-1]. */
+  if(!order){ order=[]; for(let i=0;i<n;i++) order.push(i); }
   ID=0;
   const nodes=new Map();
   function newNode(o){ o.id=ID++; nodes.set(o.id,o); return o.id; }
   function build(depth,assign){
     if(depth===n) return newNode({kind:"leaf",value:tt[assign],assign:assign});
+    const vi=order[depth];
     const low=build(depth+1,assign);
-    const high=build(depth+1,assign|(1<<depth));
-    return newNode({kind:"node",varIndex:depth,low,high,assign});
+    const high=build(depth+1,assign|(1<<vi));
+    return newNode({kind:"node",varIndex:vi,low,high,assign});
   }
   const root=build(0,0);
-  return {nodes,root,n};
+  return {nodes,root,n,order};
 }
 function redirect(g,oldId,newId){
   if(g.root===oldId)g.root=newId;
@@ -378,43 +393,47 @@ function snapshot(g,meta){
           nodes:out,byId:new Map(out.map(o=>[o.id,o])),n:g.n},meta);
 }
 
-function buildFrames(tt,n){
-  const g=makeGraph(tt,n);
+function buildFrames(tt,n,order){
+  const g=makeGraph(tt,n,order);
+  /* effective order used (may be default) */
+  const ord=g.order;
   const frames=[];
-  frames.push(snapshot(g,{title:"Decision tree",desc:"Complete Shannon expansion of f — each root-to-leaf path is one input assignment",
+  const orderStr=ord.map(v=>"x"+v).join(" < ");
+  frames.push(snapshot(g,{title:"Decision tree",desc:"Shannon expansion with order "+orderStr,
                           chip:"Tree",mode:"tree",showMinterms:true}));
-  frames.push(snapshot(g,{title:"Initial graph",desc:"Starting point of the reduction",chip:"Start",mode:"tree"}));
+  frames.push(snapshot(g,{title:"Initial graph",desc:"Starting point of the reduction (order: "+orderStr+")",chip:"Start",mode:"tree"}));
 
   let changed=true, guard=0;
   while(changed && guard++<400){
     changed=false;
 
-    /* Rule 1 — elimination, one frame per affected level */
-    for(let d=n-1; d>=0; d--){
+    /* Rule 1 — elimination: iterate by depth (top-down in the order) */
+    for(let depth=n-1; depth>=0; depth--){
+      const vi=ord[depth];
       const kept=[]; let again=true;
       while(again){
         again=false;
         for(const id of [...reachable(g)]){
           const nd=g.nodes.get(id);
-          if(nd.kind!=="node"||nd.varIndex!==d)continue;
+          if(nd.kind!=="node"||nd.varIndex!==vi)continue;
           if(succEquiv(g,nd.low,nd.high)){ redirect(g,id,nd.low); kept.push(nd.low); again=true; break; }
         }
       }
       if(kept.length){ changed=true;
-        frames.push(snapshot(g,{title:"Rule 1 — Elimination",chip:"R1 x"+d,rule:"r1",
-          desc:"x"+d+" nodes whose 0- and 1-edges lead to the same successor are removed",
+        frames.push(snapshot(g,{title:"Rule 1 — Elimination",chip:"R1 x"+vi,rule:"r1",
+          desc:"x"+vi+" nodes whose 0- and 1-edges lead to the same successor are removed",
           highlightIds:[...new Set(kept)]})); }
     }
 
-    /* Rule 2 — merging, terminals first then bottom-up */
+    /* Rule 2 — merging, terminals first then bottom-up by depth */
     const levels=[{leaf:true}];
-    for(let d=n-1; d>=0; d--) levels.push({leaf:false,d});
+    for(let depth=n-1; depth>=0; depth--) levels.push({leaf:false,vi:ord[depth]});
     for(const lv of levels){
       const groups=new Map();
       for(const id of [...reachable(g)]){
         const nd=g.nodes.get(id);
         if(lv.leaf){ if(nd.kind!=="leaf")continue; }
-        else{ if(nd.kind!=="node"||nd.varIndex!==lv.d)continue; }
+        else{ if(nd.kind!=="node"||nd.varIndex!==lv.vi)continue; }
         const sig=nd.kind==="leaf"?("L"+nd.value):("N"+nd.varIndex+"_"+nd.low+"_"+nd.high);
         if(!groups.has(sig))groups.set(sig,[]);
         groups.get(sig).push(id);
@@ -428,25 +447,26 @@ function buildFrames(tt,n){
       }
       if(survivors.length){ changed=true;
         frames.push(snapshot(g,{title:"Rule 2 — Merging",rule:"r2",
-          chip:lv.leaf?"R2 0/1":"R2 x"+lv.d,
-          desc:lv.leaf?"Identical terminal nodes are merged into one":"Isomorphic x"+lv.d+" nodes are merged into one",
+          chip:lv.leaf?"R2 0/1":"R2 x"+lv.vi,
+          desc:lv.leaf?"Identical terminal nodes are merged into one":"Isomorphic x"+lv.vi+" nodes are merged into one",
           highlightIds:survivors})); }
     }
   }
 
   frames.push(snapshot(g,{title:"ROBDD",chip:"ROBDD",
-    desc:"Fully reduced — the canonical form of f for this variable order"}));
-  frames.forEach(layoutFrame);
+    desc:"Fully reduced — canonical form for order "+orderStr}));
+  frames.forEach(f=>layoutFrame(f,ord));
   return frames;
 }
 
 /* ============================================================
    3. LAYOUT
    ============================================================ */
-function sizeFor(nd){
+function sizeFor(nd,depthHint){
   if(nd.kind==="leaf") return {w:42,h:34};
   const wByLevel=[150,116,90,70,62];
-  return {w:wByLevel[Math.min(nd.varIndex,4)], h:32};
+  const lv=depthHint!==undefined? depthHint : nd.varIndex;
+  return {w:wByLevel[Math.min(lv,4)], h:32};
 }
 /* full-tree frames: tidy symmetric binary tree */
 function treeLayout(fr){
@@ -465,9 +485,12 @@ function treeLayout(fr){
    they claim corridor space; node ORDER within each level is optimised by
    median sweeps + transpose (crossing minimisation, as in Graphviz dot);
    coordinates are then assigned preserving that order. */
-function dagLayout(fr){
+function dagLayout(fr,order){
+  if(!order){ order=[]; for(let i=0;i<fr.n;i++) order.push(i); }
+  /* map varIndex -> depth in the ordering */
+  const depthOf=new Map(); order.forEach((vi,d)=>depthOf.set(vi,d));
   const N=fr.n, levelH=108, top=40;
-  const lvOf=nd=> nd.kind==="leaf"? N : nd.varIndex;
+  const lvOf=nd=> nd.kind==="leaf"? N : depthOf.get(nd.varIndex);
   for(const nd of fr.nodes){ const s=sizeFor(nd); nd.w=s.w; nd.h=s.h; nd.y=top+lvOf(nd)*levelH; }
 
   /* --- build layers with virtual nodes for multi-level edges --- */
@@ -581,7 +604,7 @@ function dagLayout(fr){
   }
   for(const [id,it] of itemOf) fr.byId.get(id).x=it.x;
 }
-function layoutFrame(fr){ (fr.mode==="tree"?treeLayout:dagLayout)(fr); }
+function layoutFrame(fr,order){ (fr.mode==="tree"?treeLayout:(f)=>dagLayout(f,order))(fr); }
 
 /* ============================================================
    4. EDGE ROUTING — slots, pair bows, box avoidance
@@ -863,6 +886,26 @@ function setTab(tab){
   tryBuild();
 }
 
+/* ---- parse variable order from the input field ---- */
+function parseOrder(n){
+  const raw=$("orderInput").value.trim();
+  if(!raw) return null; /* use default */
+  /* accept "x2<x1<x0" or "x2 < x1 < x0" */
+  const parts=raw.split(/\s*<\s*/);
+  const order=[];
+  const seen=new Set();
+  for(const p of parts){
+    const m=p.match(/^x(\d+)$/i);
+    if(!m) throw new Error("Ungültiges Token in der Reihenfolge: '"+p+"'");
+    const idx=parseInt(m[1],10);
+    if(idx>=n) throw new Error("x"+idx+" existiert nicht (nur x0…x"+(n-1)+")");
+    if(seen.has(idx)) throw new Error("x"+idx+" kommt doppelt vor");
+    seen.add(idx); order.push(idx);
+  }
+  if(order.length!==n) throw new Error("Es müssen genau "+n+" Variablen angegeben werden (gegeben: "+order.length+")");
+  return order;
+}
+
 /* ---- build (auto, debounced for typing) ---- */
 let buildTimer=null;
 function scheduleBuild(){ clearTimeout(buildTimer); buildTimer=setTimeout(tryBuild,350); }
@@ -881,7 +924,12 @@ function tryBuild(){
       n=+$("nvars").value; tt=readTTgrid(n);
     }
   }catch(e){ setStatus("bad","✕ "+e.message); return; }
-  setStatus("ok",`✓ Gültig — ${n} Variable${n>1?"n":""} (x0…x${n-1})`);
+
+  let order=null;
+  try{ order=parseOrder(n); }catch(e){ setStatus("bad","✕ Reihenfolge: "+e.message); return; }
+
+  const orderStr=order? order.map(v=>"x"+v).join(" < ") : Array.from({length:n},(_,i)=>"x"+i).join(" < ");
+  setStatus("ok",`✓ Gültig — ${n} Variable${n>1?"n":""} · Reihenfolge: ${orderStr}`);
   if(src!==null){
     const letters=!/x\s*\d/.test(src) && /[a-e]/i.test(src);
     $("preview").innerHTML=`<span class="lbl"><i>f</i>=</span>`+astToHTML(parseExpr(src,n),letters);
@@ -890,7 +938,7 @@ function tryBuild(){
     $("preview").hidden=true;
   }
   if(activeTab!=="tt") fillGridFromTT(tt,n);
-  state.frames=buildFrames(tt,n);
+  state.frames=buildFrames(tt,n,order);
   buildChips();
   stopPlay();
   showFrame(0);
@@ -965,6 +1013,7 @@ $("examples").onchange=e=>{
 document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
 $("exprInput").addEventListener("input",scheduleBuild);
 $("sopInput").addEventListener("input",scheduleBuild);
+$("orderInput").addEventListener("input",scheduleBuild);
 $("nvars").onchange=()=>{ buildTTgrid(); if(activeTab==="tt")tryBuild(); };
 $("applyMinterms").onclick=()=>{ applyMintermsToGrid(); if(activeTab==="tt")tryBuild(); };
 $("mintermInput").addEventListener("keydown",e=>{ if(e.key==="Enter"){applyMintermsToGrid(); if(activeTab==="tt")tryBuild();} });

@@ -107,22 +107,40 @@
   .card{animation:pop .22s ease}
   .seg button,.ops button,.row button,.chip,.controls .nav,.playbtn{transition:all .15s ease}
   textarea,input[type=text],select.field{transition:border-color .15s ease,box-shadow .15s ease}
+
+  /* ── Handy / Tablet ── */
+  @media (max-width:900px){
+    html,body{height:auto}
+    body{overflow:auto}
+    header{flex-wrap:wrap;padding:10px 14px}
+    .wrap{flex-direction:column;padding:10px;gap:10px}
+    aside{width:100%;overflow:visible}
+    .main{flex:none;height:80vh;height:80svh;min-height:430px}
+    .caption{padding:10px 14px;flex-wrap:wrap}
+    .captitle{font-size:15px}
+    .stage{padding:10px}
+    .controls{flex-wrap:wrap;padding:8px 10px}
+    .controls .nav{width:42px;height:38px;font-size:14px}
+    .playbtn{height:38px}
+    .chips{order:5;flex-basis:100%;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;padding-bottom:3px}
+    textarea,input[type=text],select.field{font-size:16px}
+  }
 </style>
 </head>
 <body>
 <header>
   <div>
     <h1>ROBDD Visualizer</h1>
-    <div class="sub">Binary Decision Diagrams — build the tree, then reduce it step by step</div>
+    <div class="sub">Binäre Entscheidungsdiagramme — Baum aufbauen und Schritt für Schritt reduzieren</div>
   </div>
   <div style="display:flex;align-items:center;gap:12px">
   <select id="examples">
-    <option value="">Load example…</option>
-    <option value="slide">Lecture example (3 vars)</option>
-    <option value="maj">Majority of three</option>
-    <option value="xor2">XOR (2 vars)</option>
-    <option value="mux">Multiplexer (3 vars)</option>
-    <option value="parity4">Parity (4 vars)</option>
+    <option value="">Beispiel laden…</option>
+    <option value="slide">Vorlesungsbeispiel (3 Var.)</option>
+    <option value="maj">Mehrheit von drei</option>
+    <option value="xor2">XOR (2 Var.)</option>
+    <option value="mux">Multiplexer (3 Var.)</option>
+    <option value="parity4">Parität (4 Var.)</option>
   </select>
   </div>
 </header>
@@ -130,11 +148,11 @@
 <div class="wrap">
   <aside>
     <div class="card">
-      <h2>Function</h2>
+      <h2>Funktion</h2>
       <div class="seg" id="tabs">
-        <button data-tab="expr" class="active">Expression</button>
-        <button data-tab="tt">Truth table</button>
-        <button data-tab="sop">Products</button>
+        <button data-tab="expr" class="active">Ausdruck</button>
+        <button data-tab="tt">Wahrheitstabelle</button>
+        <button data-tab="sop">Produktterme</button>
       </div>
 
       <div class="tabpage active" id="tab-expr">
@@ -187,7 +205,7 @@
     </div>
 
     <div class="card">
-      <h2>Variable Order</h2>
+      <h2>Variablenordnung</h2>
       <input type="text" id="orderInput" placeholder="z. B. x2<x1<x0  (leer = Standard)" spellcheck="false">
       <div class="hint">
         Gib die gewünschte Variablenreihenfolge an, z.&nbsp;B.
@@ -198,12 +216,12 @@
     </div>
 
     <div class="card legend">
-      <h2>Legend</h2>
-      <div><span class="sw" style="border-color:var(--blue)"></span>0-edge (low)</div>
-      <div><span class="sw" style="border-color:var(--red)"></span>1-edge (high)</div>
-      <div><span style="display:inline-block;width:18px;height:13px;background:var(--nodefill);border:1px solid var(--nodestroke);border-radius:2px;vertical-align:middle;margin-right:7px"></span>decision node / terminal</div>
-      <div><span style="display:inline-block;width:16px;height:13px;border:2px solid var(--green);border-radius:50%;vertical-align:middle;margin-right:7px"></span>node affected by a rule</div>
-      <div style="margin-top:6px;color:#8a93a6">Keys: ← → step · space play/pause</div>
+      <h2>Legende</h2>
+      <div><span class="sw" style="border-color:var(--blue)"></span>0-Kante (low)</div>
+      <div><span class="sw" style="border-color:var(--red)"></span>1-Kante (high)</div>
+      <div><span style="display:inline-block;width:18px;height:13px;background:var(--nodefill);border:1px solid var(--nodestroke);border-radius:2px;vertical-align:middle;margin-right:7px"></span>Entscheidungsknoten / Terminal</div>
+      <div><span style="display:inline-block;width:16px;height:13px;border:2px solid var(--green);border-radius:50%;vertical-align:middle;margin-right:7px"></span>von einer Regel betroffener Knoten</div>
+      <div style="margin-top:6px;color:#8a93a6">Tasten: ← → Schritt · Leertaste Play/Pause</div>
     </div>
   </aside>
 
@@ -217,11 +235,11 @@
     </div>
     <div class="stage" id="stage"></div>
     <div class="controls">
-      <button class="nav" id="first" title="First step">⏮</button>
-      <button class="nav" id="prev" title="Previous">◀</button>
+      <button class="nav" id="first" title="Erster Schritt">⏮</button>
+      <button class="nav" id="prev" title="Zurück">◀</button>
       <div class="chips" id="chips"></div>
-      <button class="nav" id="next" title="Next">▶</button>
-      <button class="nav" id="last" title="Last step">⏭</button>
+      <button class="nav" id="next" title="Weiter">▶</button>
+      <button class="nav" id="last" title="Letzter Schritt">⏭</button>
       <button class="playbtn" id="play">▶ Play</button>
     </div>
   </div>
@@ -399,9 +417,9 @@ function buildFrames(tt,n,order){
   const ord=g.order;
   const frames=[];
   const orderStr=ord.map(v=>"x"+v).join(" < ");
-  frames.push(snapshot(g,{title:"Decision tree",desc:"Shannon expansion with order "+orderStr,
-                          chip:"Tree",mode:"tree",showMinterms:true}));
-  frames.push(snapshot(g,{title:"Initial graph",desc:"Starting point of the reduction (order: "+orderStr+")",chip:"Start",mode:"tree"}));
+  frames.push(snapshot(g,{title:"Entscheidungsbaum",desc:"Shannon-Entwicklung mit Ordnung "+orderStr,
+                          chip:"Baum",mode:"tree",showMinterms:true}));
+  frames.push(snapshot(g,{title:"Ausgangsgraph",desc:"Ausgangspunkt der Reduktion (Ordnung: "+orderStr+")",chip:"Start",mode:"tree"}));
 
   let changed=true, guard=0;
   while(changed && guard++<400){
@@ -420,8 +438,8 @@ function buildFrames(tt,n,order){
         }
       }
       if(kept.length){ changed=true;
-        frames.push(snapshot(g,{title:"Rule 1 — Elimination",chip:"R1 x"+vi,rule:"r1",
-          desc:"x"+vi+" nodes whose 0- and 1-edges lead to the same successor are removed",
+        frames.push(snapshot(g,{title:"Regel 1 — Elimination",chip:"R1 x"+vi,rule:"r1",
+          desc:"x"+vi+"-Knoten, deren 0- und 1-Kante zum selben Nachfolger führen, werden entfernt",
           highlightIds:[...new Set(kept)]})); }
     }
 
@@ -446,15 +464,15 @@ function buildFrames(tt,n,order){
         survivors.push(s);
       }
       if(survivors.length){ changed=true;
-        frames.push(snapshot(g,{title:"Rule 2 — Merging",rule:"r2",
+        frames.push(snapshot(g,{title:"Regel 2 — Verschmelzung",rule:"r2",
           chip:lv.leaf?"R2 0/1":"R2 x"+lv.vi,
-          desc:lv.leaf?"Identical terminal nodes are merged into one":"Isomorphic x"+lv.vi+" nodes are merged into one",
+          desc:lv.leaf?"Identische Terminalknoten werden zu einem verschmolzen":"Isomorphe x"+lv.vi+"-Knoten werden zu einem verschmolzen",
           highlightIds:survivors})); }
     }
   }
 
   frames.push(snapshot(g,{title:"ROBDD",chip:"ROBDD",
-    desc:"Fully reduced — canonical form for order "+orderStr}));
+    desc:"Vollständig reduziert — kanonische Form für die Ordnung "+orderStr}));
   frames.forEach(f=>layoutFrame(f,ord));
   return frames;
 }
@@ -962,7 +980,7 @@ function showFrame(i){
   $("stage").innerHTML=renderFrame(fr);
   $("capTitle").textContent=fr.title;
   $("capDesc").textContent=fr.desc||"";
-  $("stepCount").textContent=`Step ${state.cur+1} of ${state.frames.length}`;
+  $("stepCount").textContent=`Schritt ${state.cur+1} von ${state.frames.length}`;
   [...$("chips").children].forEach((c,j)=>c.classList.toggle("active",j===state.cur));
   $("first").disabled=$("prev").disabled=state.cur===0;
   $("next").disabled=$("last").disabled=state.cur===state.frames.length-1;
